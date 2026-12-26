@@ -116,6 +116,11 @@
 .extra-dialog h3{font-size:15px;color:var(--navy);margin-bottom:2px;}
 .extra-dialog label{display:block;font-size:11px;font-weight:600;color:var(--muted);margin-top:12px;}
 .extra-dialog input,.extra-dialog select{display:block;width:100%;margin-top:4px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:16px;color:var(--text);background:var(--white);}
+.extra-name-wrap{position:relative;}
+.extra-sugg{position:absolute;z-index:2;left:0;right:0;top:100%;margin-top:2px;max-height:210px;overflow-y:auto;background:var(--white);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 24px rgba(15,45,90,.2);}
+.extra-sugg .ac-item{padding:10px 12px;font-size:14px;}
+.extra-sugg .ac-item small{margin-left:auto;font-size:11px;color:var(--muted);text-align:right;}
+.extra-sugg .ac-item button{background:none;border:none;cursor:pointer;color:var(--muted);font-size:13px;padding:4px 6px;}
 .extra-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 .extra-msg{min-height:18px;margin-top:10px;font-size:12px;color:var(--green);}
 .extra-msg.err{color:var(--red);}
@@ -304,9 +309,12 @@
   <form id="extra-form" autocomplete="off" novalidate>
     <h3 id="extra-title"></h3>
     <p class="extras-hint" id="extra-target"></p>
-    <label>Article
-      <input id="extra-name" type="text" list="extra-names" maxlength="80">
-    </label>
+    <div class="extra-name-wrap">
+      <label>Article
+        <input id="extra-name" type="text" maxlength="80" placeholder="Commencez à taper…">
+      </label>
+      <div class="extra-sugg hidden" id="extra-sugg"></div>
+    </div>
     <div class="extra-row">
       <label>Quantité (facultatif)
         <input id="extra-qty" type="text" inputmode="decimal">
@@ -324,7 +332,6 @@
       <button type="submit" class="btn btn-success" id="extra-submit">Ajouter</button>
     </div>
   </form>
-  <datalist id="extra-names"></datalist>
   <datalist id="extra-units"><option value="g"><option value="kg"><option value="ml"><option value="cl"><option value="L"><option value="pièce"><option value="paquet"><option value="boîte"><option value="bouteille"></datalist>
 </dialog>
 
@@ -363,6 +370,7 @@ let numDays       = 7;
 let defaultP      = 4;
 let menu          = {};   // menu["0"]["dj"] = [{recipeId, persons}, ...]
 let extras        = [];   // [{id, name, qty, unit, category, date, mealId}] — date/mealId null = toute la semaine
+let knownItems    = [];   // [{name, unit, category}] — articles saisis à la main, proposés ensuite
 let visibleMeals  = new Set(['pd','dj','di','de']);
 let shoppingList  = null;
 let stockData     = {};
@@ -700,7 +708,7 @@ document.getElementById('days-count').addEventListener('change', buildGrid);
 async function saveMenu() {
   if (!sb) { showStatus('error','❌ Supabase non disponible.'); return; }
   const startDate = document.getElementById('start-date').value;
-  const payload = { menu, extras, numDays, visibleMeals:[...visibleMeals], startDate };
+  const payload = { menu, extras, knownItems, numDays, visibleMeals:[...visibleMeals], startDate };
   try {
     const { error } = await sb.from(SB_MENUS).upsert(
       { id: MENU_ID, data: payload, updated_at: new Date().toISOString() },
@@ -738,6 +746,7 @@ async function loadSavedMenu() {
 
     // Populate menu — detect and migrate positional keys ("0","1"…) if needed
     extras = Array.isArray(payload.extras) ? payload.extras : [];
+    knownItems = Array.isArray(payload.knownItems) ? payload.knownItems : [];
     const rawMenu = payload.menu || {};
     menu = {};
     const allKeys = Object.keys(rawMenu);
@@ -809,7 +818,8 @@ const EXTRA_CATS = {
 const extraDialog = document.getElementById('extra-dialog');
 const xEl = id => document.getElementById('extra-'+id);
 let extraTarget = {};        // {date, mealId, editId}
-let extraIndex  = new Map(); // nom normalisé → {name, unit, category}
+let extraIndex  = new Map(); // nom normalisé → {name, unit, category, known}
+let extraAuto   = true;      // unité et catégorie encore gérées automatiquement
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -855,9 +865,12 @@ function openExtra(date=null, mealId=null, edit=null) {
       if (k && !extraIndex.has(k)) extraIndex.set(k, { name:i.name, unit: norm(i.unit)==='pm' ? '' : (i.unit||''), category:cat });
     }
   }
+  for (const i of knownItems) {
+    const k = norm(i.name);
+    if (k && !extraIndex.has(k)) extraIndex.set(k, { ...i, known:true });
+    if (i.category && !cats[i.category]) cats[i.category] = '🥣';
+  }
   if (edit?.category && !cats[edit.category]) cats[edit.category] = '🥣';
-  document.getElementById('extra-names').innerHTML = [...extraIndex.values()]
-    .sort((a,b) => a.name.localeCompare(b.name,'fr')).map(i => `<option value="${esc(i.name)}">`).join('');
   xEl('cat').innerHTML = Object.entries(cats).map(([c,i]) => `<option value="${esc(c)}">${esc(i)} ${esc(c)}</option>`).join('');
 
   xEl('title').textContent  = edit ? 'Modifier l’article' : 'À acheter en plus';
@@ -874,6 +887,8 @@ function fillExtraForm(x) {
   xEl('qty').value  = x?.qty ? String(x.qty).replace('.',',') : '';
   xEl('unit').value = x?.unit || '';
   xEl('cat').value  = x?.category || DIVERS;
+  extraAuto = !x;
+  hideSugg();
 }
 
 function extraMsg(txt, err=false) {
@@ -897,12 +912,74 @@ function clearWeekExtras() {
   buildGrid();
 }
 
-// Article connu : reprend l'unité et la catégorie des recettes
+// Suggestions : ingrédients des recettes + articles déjà saisis à la main
+function suggKey(t) { return norm(t).replace(/œ/g,'oe').replace(/æ/g,'ae'); }
+function hideSugg() { xEl('sugg').classList.add('hidden'); }
+
+function showSugg() {
+  const q = suggKey(xEl('name').value);
+  const rank = n => n.startsWith(q) ? 0 : n.split(/[\s'’-]+/).some(w => w.startsWith(q)) ? 1 : n.includes(q) ? 2 : 9;
+  const found = !q ? [] : [...extraIndex.entries()]
+    .map(([k, i]) => ({ k, i, r: rank(suggKey(i.name)) })).filter(x => x.r < 9)
+    .sort((a,b) => a.r - b.r || a.i.name.localeCompare(b.i.name,'fr')).slice(0, 12);
+  xEl('sugg').innerHTML = found.map(({k, i}) =>
+    `<div class="ac-item" data-key="${esc(k)}"><span>${esc(i.name)}</span><small>${esc(i.category)}</small>${i.known ? `<button type="button" aria-label="Ne plus proposer ${esc(i.name)}" title="Ne plus proposer">✕</button>` : ''}</div>`).join('');
+  xEl('sugg').scrollTop = 0;
+  xEl('sugg').classList.toggle('hidden', !found.length);
+}
+
+function pickSugg(k) {
+  const i = extraIndex.get(k);
+  if (!i) return;
+  xEl('name').value = i.name;
+  xEl('unit').value = i.unit || '';
+  xEl('cat').value  = i.category;
+  hideSugg();
+  xEl('qty').focus();
+}
+
+function forgetItem(name) { knownItems = knownItems.filter(i => norm(i.name) !== norm(name)); }
+
+// Retient un article absent des recettes, avec sa dernière unité et sa catégorie
+function rememberItem({ name, category }, unit) {
+  const k = norm(name), old = extraIndex.get(k);
+  if (old && !old.known) return;
+  forgetItem(name);
+  const i = { name, unit, category };
+  knownItems.push(i);
+  extraIndex.set(k, { ...i, known:true });
+}
+
 xEl('name').addEventListener('input', () => {
-  const known = extraIndex.get(norm(xEl('name').value));
-  if (!known) return;
-  xEl('unit').value = known.unit;
-  xEl('cat').value  = known.category;
+  if (extraAuto) { // nom exact connu → unité et catégorie remplies, sinon valeurs par défaut
+    const i = extraIndex.get(norm(xEl('name').value));
+    xEl('unit').value = i?.unit || '';
+    xEl('cat').value  = i?.category || DIVERS;
+  }
+  showSugg();
+});
+for (const id of ['unit','cat']) xEl(id).addEventListener('input', () => { extraAuto = false; });
+xEl('name').addEventListener('blur', hideSugg);
+xEl('sugg').addEventListener('mousedown', e => e.preventDefault()); // garde le focus dans le champ
+xEl('sugg').addEventListener('click', e => {
+  const row = e.target.closest('.ac-item');
+  if (!row) return;
+  if (!e.target.closest('button')) { pickSugg(row.dataset.key); return; }
+  forgetItem(extraIndex.get(row.dataset.key).name);
+  extraIndex.delete(row.dataset.key);
+  showSugg();
+});
+xEl('name').addEventListener('keydown', e => {
+  if (xEl('sugg').classList.contains('hidden')) return;
+  const items = [...xEl('sugg').children];
+  let f = items.findIndex(i => i.classList.contains('focused'));
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    f = e.key === 'ArrowDown' ? Math.min(f+1, items.length-1) : Math.max(f-1, 0);
+    items.forEach((i, n) => i.classList.toggle('focused', n === f));
+    items[f].scrollIntoView({block:'nearest'});
+  } else if (e.key === 'Enter' && f >= 0) { e.preventDefault(); pickSugg(items[f].dataset.key); }
+  else if (e.key === 'Escape') { e.preventDefault(); hideSugg(); }
 });
 
 xEl('form').addEventListener('submit', e => {
@@ -918,6 +995,9 @@ xEl('form').addEventListener('submit', e => {
     id: editId || Date.now().toString(36)+Math.random().toString(36).slice(2,7),
     name, qty, unit: qty ? xEl('unit').value.trim() : '', category: xEl('cat').value || DIVERS, date, mealId,
   };
+  const before = editId && extras.find(x => x.id === editId);
+  if (before && norm(before.name) !== norm(name) && extraIndex.get(norm(before.name))?.known) forgetItem(before.name); // nom corrigé
+  rememberItem(item, xEl('unit').value.trim());
   if (editId) extras = extras.map(x => x.id === editId ? item : x); else extras.push(item);
   buildGrid();
   if (editId) { extraDialog.close(); return; }
