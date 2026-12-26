@@ -96,6 +96,31 @@
 .persons-count{font-family:'DM Mono',monospace;font-size:11px;font-weight:500;color:var(--navy);min-width:18px;text-align:center;}
 .persons-label{font-size:10px;color:var(--muted);}
 
+/* AJOUTS (ingrédients hors recettes) */
+.extras-panel{background:var(--white);border:0.5px solid var(--border);border-radius:12px;padding:12px 18px;margin-bottom:1.5rem;box-shadow:0 1px 6px rgba(15,45,90,.05);}
+.extras-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.extras-head h2{font-size:13px;font-weight:600;color:var(--navy);margin-right:auto;}
+.extras-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
+.extras-hint{font-size:12px;color:var(--muted);}
+.extra-chip{display:inline-flex;align-items:center;max-width:100%;background:var(--ice);border:0.5px solid var(--border);border-radius:14px;font-size:12px;color:var(--navy2);}
+.extra-chip button{background:none;border:none;cursor:pointer;font:inherit;color:inherit;padding:5px 4px 5px 10px;text-align:left;overflow-wrap:anywhere;}
+.extra-chip button.extra-del{padding:5px 9px 5px 4px;color:var(--muted);}
+.extra-chip button.extra-del:hover{color:var(--red);}
+.extra-chip small{color:var(--muted);}
+.meal-cell .extra-chip{display:flex;justify-content:space-between;margin-top:3px;font-size:10px;border-radius:6px;background:rgba(255,255,255,.85);}
+.meal-cell .extra-chip button{padding:3px 2px 3px 6px;}
+.meal-cell .extra-chip button.extra-del{padding:3px 6px;}
+.extra-tag{font-size:10px;color:var(--navy2);background:var(--ice);border-radius:8px;padding:1px 6px;margin-left:6px;}
+.extra-dialog{margin:auto;width:min(420px,92vw);border:none;border-radius:12px;padding:18px;color:var(--text);box-shadow:0 10px 40px rgba(15,45,90,.3);}
+.extra-dialog::backdrop{background:rgba(15,45,90,.45);}
+.extra-dialog h3{font-size:15px;color:var(--navy);margin-bottom:2px;}
+.extra-dialog label{display:block;font-size:11px;font-weight:600;color:var(--muted);margin-top:12px;}
+.extra-dialog input,.extra-dialog select{display:block;width:100%;margin-top:4px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:16px;color:var(--text);background:var(--white);}
+.extra-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.extra-msg{min-height:18px;margin-top:10px;font-size:12px;color:var(--green);}
+.extra-msg.err{color:var(--red);}
+.extra-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px;}
+
 /* GENERATE BAR */
 .generate-bar{background:var(--white);border:0.5px solid var(--border);border-radius:12px;padding:12px 18px;margin-bottom:1.5rem;display:flex;align-items:center;gap:10px;flex-wrap:wrap;box-shadow:0 1px 6px rgba(15,45,90,.05);}
 .generate-info{font-size:13px;color:var(--muted);}
@@ -156,9 +181,17 @@
 .status-bar.error{background:#fef0f0;color:var(--red);border:0.5px solid #f0c0c0;}
 .hidden{display:none!important;}
 
-@media (max-width:640px){.shopping-section{min-width:0;width:auto;}}
+@media (max-width:640px){
+  .shopping-section{min-width:0;width:auto;}
+  .shopping-body{padding:16px 10px;}
+  .ingr-table thead th,.qty-badge,.col-stock{padding-left:4px;padding-right:4px;}
+  .ingr-table thead th{white-space:normal;}
+  .ingr-name-cell{padding:6px 4px;white-space:normal;overflow-wrap:anywhere;}
+  .extra-tag{display:table;margin:2px 0 0;}
+  .stock-input{width:62px;}
+}
 @media print{
-  .app-nav,.app-header,.toolbar,.week-grid,.generate-bar,.shopping-footer{display:none!important;}
+  .app-nav,.app-header,.toolbar,.week-grid,.extras-panel,.generate-bar,.shopping-footer{display:none!important;}
   .shopping-section{box-shadow:none;border:none;}
   body{background:#fff;}
 }
@@ -224,6 +257,15 @@
     <table class="grid-table" id="week-table"></table>
   </div>
 
+  <div class="extras-panel">
+    <div class="extras-head">
+      <h2>➕ À acheter en plus</h2>
+      <button class="btn btn-ghost btn-sm hidden" id="extras-clear" onclick="clearWeekExtras()">🗑️ Vider</button>
+      <button class="btn btn-ghost btn-sm" onclick="openExtra()">➕ Ajouter</button>
+    </div>
+    <div class="extras-list" id="extras-list"></div>
+  </div>
+
   <div class="generate-bar">
     <div class="generate-info" id="gen-info">Remplissez le menu puis générez la liste de courses.</div>
     <div style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
@@ -257,6 +299,34 @@
 </main>
 
 <div class="ac-dropdown" id="ac-dropdown"></div>
+
+<dialog class="extra-dialog" id="extra-dialog">
+  <form id="extra-form" autocomplete="off" novalidate>
+    <h3 id="extra-title"></h3>
+    <p class="extras-hint" id="extra-target"></p>
+    <label>Article
+      <input id="extra-name" type="text" list="extra-names" maxlength="80">
+    </label>
+    <div class="extra-row">
+      <label>Quantité (facultatif)
+        <input id="extra-qty" type="text" inputmode="decimal">
+      </label>
+      <label>Unité (facultatif)
+        <input id="extra-unit" type="text" list="extra-units" maxlength="20">
+      </label>
+    </div>
+    <label>Catégorie
+      <select id="extra-cat"></select>
+    </label>
+    <p class="extra-msg" id="extra-msg" role="status"></p>
+    <div class="extra-actions">
+      <button type="button" class="btn btn-ghost" onclick="extraDialog.close()">Fermer</button>
+      <button type="submit" class="btn btn-success" id="extra-submit">Ajouter</button>
+    </div>
+  </form>
+  <datalist id="extra-names"></datalist>
+  <datalist id="extra-units"><option value="g"><option value="kg"><option value="ml"><option value="cl"><option value="L"><option value="pièce"><option value="paquet"><option value="boîte"><option value="bouteille"></datalist>
+</dialog>
 
 <script>
 /* ══════════════════════════════════════
@@ -292,6 +362,7 @@ let recipes       = [];
 let numDays       = 7;
 let defaultP      = 4;
 let menu          = {};   // menu["0"]["dj"] = [{recipeId, persons}, ...]
+let extras        = [];   // [{id, name, qty, unit, category, date, mealId}] — date/mealId null = toute la semaine
 let visibleMeals  = new Set(['pd','dj','di','de']);
 let shoppingList  = null;
 let stockData     = {};
@@ -382,6 +453,7 @@ function buildGrid() {
   }
   html += '</tbody>';
   table.innerHTML = html;
+  renderExtras();
   updateGenInfo();
 }
 
@@ -421,6 +493,9 @@ function renderCellSlots(d, meal, slots) {
   if (multi && slots.length < meal.maxSlots) {
     html += `<button class="add-slot-btn" onclick="addSlot(${d},'${meal.id}')">+ Ajouter</button>`;
   }
+  const key = dateKey(d);
+  html += extras.filter(x => x.date === key && x.mealId === meal.id).map(x => extraChip(x, '🛒 ')).join('');
+  html += `<button class="add-slot-btn" title="Ajouter un article à acheter pour ce repas" aria-label="Ajouter un article à acheter pour ce repas" onclick="openExtra('${key}','${meal.id}')">🛒 +</button>`;
   return html;
 }
 
@@ -625,7 +700,7 @@ document.getElementById('days-count').addEventListener('change', buildGrid);
 async function saveMenu() {
   if (!sb) { showStatus('error','❌ Supabase non disponible.'); return; }
   const startDate = document.getElementById('start-date').value;
-  const payload = { menu, numDays, visibleMeals:[...visibleMeals], startDate };
+  const payload = { menu, extras, numDays, visibleMeals:[...visibleMeals], startDate };
   try {
     const { error } = await sb.from(SB_MENUS).upsert(
       { id: MENU_ID, data: payload, updated_at: new Date().toISOString() },
@@ -662,6 +737,7 @@ async function loadSavedMenu() {
     }
 
     // Populate menu — detect and migrate positional keys ("0","1"…) if needed
+    extras = Array.isArray(payload.extras) ? payload.extras : [];
     const rawMenu = payload.menu || {};
     menu = {};
     const allKeys = Object.keys(rawMenu);
@@ -692,8 +768,8 @@ async function loadSavedMenu() {
 }
 
 function clearMenu() {
-  if (!confirm('Effacer tout le menu ?')) return;
-  menu = {}; buildGrid();
+  if (!confirm('Effacer tout le menu, ainsi que tous les articles « à acheter en plus » ?')) return;
+  menu = {}; extras = []; buildGrid();
   document.getElementById('shopping-body').innerHTML='<div class="empty-state"><div class="em">🧺</div><p>Menu effacé.</p></div>';
   document.getElementById('shopping-footer').classList.add('hidden');
   document.getElementById('sh-meta').textContent='—';
@@ -715,9 +791,195 @@ function updateGenInfo() {
       if (Array.isArray(slots)) slots.forEach(s => { if(s.recipeId) count++; });
     }
   }
-  document.getElementById('gen-info').innerHTML = count
-    ? `Menu : <strong>${count} repas</strong> planifié(s).`
+  const nx = activeExtras().length;
+  document.getElementById('gen-info').innerHTML = count || nx
+    ? `Menu : <strong>${count} repas</strong> planifié(s)${nx ? ` · <strong>${nx} article${nx>1?'s':''}</strong> en plus` : ''}.`
     : 'Remplissez le menu puis générez la liste de courses.';
+}
+
+/* ══════════════════════════════════════
+   AJOUTS — articles à acheter hors recettes
+══════════════════════════════════════ */
+const DIVERS = 'Divers';
+const EXTRA_CATS = {
+  'Viande':'🥩', 'Poisson & fruits de mer':'🐟', 'Œufs & laitier':'🥚', 'Charcuterie':'🥓',
+  'Légumes & aromates':'🥕', 'Liquides':'🍷', 'Fromages':'🧀', 'Féculents & céréales':'🌾',
+  'Épicerie & condiments':'🧂', [DIVERS]:'🧻',
+};
+const extraDialog = document.getElementById('extra-dialog');
+const xEl = id => document.getElementById('extra-'+id);
+let extraTarget = {};        // {date, mealId, editId}
+let extraIndex  = new Map(); // nom normalisé → {name, unit, category}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// Ajouts « semaine » + ajouts liés à un repas d'un jour affiché
+function activeExtras() {
+  const days = new Set(Array.from({length:numDays}, (_, d) => dateKey(d)));
+  return extras.filter(x => !x.date || days.has(x.date));
+}
+
+function extraWhen(x, weekday='short') {
+  if (!x.date) return '';
+  const day = new Date(x.date+'T12:00:00').toLocaleDateString('fr-FR',{weekday});
+  return `${day} ${(getMealDef(x.mealId)?.label || '').toLowerCase()}`.trim();
+}
+
+function extraChip(x, prefix='', when='') {
+  const qty = [x.qty ? String(x.qty).replace('.',',') : '', x.unit].filter(Boolean).join(' ');
+  return `<span class="extra-chip"><button type="button" title="Modifier" onclick="editExtra('${esc(x.id)}')">${prefix}${esc(x.name)}${qty?` <small>${esc(qty)}</small>`:''}${when?` <small>· ${esc(when)}</small>`:''}</button><button type="button" class="extra-del" aria-label="Supprimer ${esc(x.name)}" onclick="removeExtra('${esc(x.id)}')">✕</button></span>`;
+}
+
+function renderExtras() {
+  const list = activeExtras().sort((a,b) => (a.date||'').localeCompare(b.date||''));
+  document.getElementById('extras-list').innerHTML = list.length
+    ? list.map(x => extraChip(x, '', extraWhen(x))).join('')
+    : '<span class="extras-hint">Pain, lait, papier toilette… Pour un repas précis, utilisez 🛒 + dans la grille.</span>';
+  document.getElementById('extras-clear').classList.toggle('hidden', !extras.some(x => !x.date));
+}
+
+function openExtra(date=null, mealId=null, edit=null) {
+  extraTarget = { date, mealId, editId: edit?.id || null };
+
+  // Suggestions et catégories tirées des recettes
+  extraIndex = new Map();
+  const cats = { ...EXTRA_CATS };
+  for (const r of recipes) for (const c of (r.ingredients || [])) {
+    const raw = c.category || c.cat || 'Autres';
+    const cat = Object.keys(cats).find(k => norm(k) === norm(raw)) || raw;
+    if (!cats[cat]) cats[cat] = c.icon || '🥣';
+    for (const i of (Array.isArray(c.items) ? c.items : [])) {
+      const k = norm(i.name);
+      if (k && !extraIndex.has(k)) extraIndex.set(k, { name:i.name, unit: norm(i.unit)==='pm' ? '' : (i.unit||''), category:cat });
+    }
+  }
+  if (edit?.category && !cats[edit.category]) cats[edit.category] = '🥣';
+  document.getElementById('extra-names').innerHTML = [...extraIndex.values()]
+    .sort((a,b) => a.name.localeCompare(b.name,'fr')).map(i => `<option value="${esc(i.name)}">`).join('');
+  xEl('cat').innerHTML = Object.entries(cats).map(([c,i]) => `<option value="${esc(c)}">${esc(i)} ${esc(c)}</option>`).join('');
+
+  xEl('title').textContent  = edit ? 'Modifier l’article' : 'À acheter en plus';
+  xEl('target').textContent = date ? 'Pour '+extraWhen({date, mealId}, 'long') : 'Pour toute la semaine';
+  xEl('submit').textContent = edit ? 'Enregistrer' : 'Ajouter';
+  fillExtraForm(edit);
+  extraMsg('');
+  extraDialog.showModal();
+  xEl('name').focus();
+}
+
+function fillExtraForm(x) {
+  xEl('name').value = x?.name || '';
+  xEl('qty').value  = x?.qty ? String(x.qty).replace('.',',') : '';
+  xEl('unit').value = x?.unit || '';
+  xEl('cat').value  = x?.category || DIVERS;
+}
+
+function extraMsg(txt, err=false) {
+  xEl('msg').textContent = txt;
+  xEl('msg').classList.toggle('err', err);
+}
+
+function editExtra(id) {
+  const x = extras.find(e => e.id === id);
+  if (x) openExtra(x.date, x.mealId, x);
+}
+
+function removeExtra(id) {
+  extras = extras.filter(x => x.id !== id);
+  buildGrid();
+}
+
+function clearWeekExtras() {
+  if (!confirm('Supprimer les articles ajoutés pour la semaine ? Ceux liés à un repas sont conservés.')) return;
+  extras = extras.filter(x => x.date);
+  buildGrid();
+}
+
+// Article connu : reprend l'unité et la catégorie des recettes
+xEl('name').addEventListener('input', () => {
+  const known = extraIndex.get(norm(xEl('name').value));
+  if (!known) return;
+  xEl('unit').value = known.unit;
+  xEl('cat').value  = known.category;
+});
+
+xEl('form').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = xEl('name').value.trim();
+  const rawQty = xEl('qty').value.trim().replace(',','.');
+  const qty = rawQty ? Number(rawQty) : 0;
+  if (!name) { extraMsg('Indiquez un article.', true); xEl('name').focus(); return; }
+  if (rawQty && !(qty > 0 && isFinite(qty))) { extraMsg('Quantité non valide : indiquez un nombre, par exemple 1,5.', true); xEl('qty').focus(); return; }
+
+  const { date, mealId, editId } = extraTarget;
+  const item = {
+    id: editId || Date.now().toString(36)+Math.random().toString(36).slice(2,7),
+    name, qty, unit: qty ? xEl('unit').value.trim() : '', category: xEl('cat').value || DIVERS, date, mealId,
+  };
+  if (editId) extras = extras.map(x => x.id === editId ? item : x); else extras.push(item);
+  buildGrid();
+  if (editId) { extraDialog.close(); return; }
+  fillExtraForm(null);
+  extraMsg(`✓ ${name} ajouté. Vous pouvez en ajouter un autre.`);
+  xEl('name').focus();
+});
+
+/* ══════════════════════════════════════
+   UNITÉS — cumul uniquement entre unités compatibles
+══════════════════════════════════════ */
+const UNIT_ALIAS = { gr:'g', gramme:'g', kilo:'kg', kilogramme:'kg', litre:'l', piece:'', pc:'', pce:'' };
+const UNIT_BASE  = { mg:['g',.001], g:['g',1], kg:['g',1000], ml:['ml',1], cl:['ml',10], dl:['ml',100], l:['ml',1000] };
+
+function unitKey(u) {
+  let k = norm(u).replace(/\.$/,'');
+  if (k.length > 2) k = k.replace(/s$/,'');
+  return k in UNIT_ALIAS ? UNIT_ALIAS[k] : k;
+}
+function itemKey(name, unit) { const u = unitKey(unit); return norm(name)+(u ? '|'+u : ''); }
+
+// Ajoute un article à la liste : même ingrédient + unité compatible → cumul, sinon nouvelle ligne
+function aggAdd(agg, catName, icon, { name, unit, qty, optional, tag }) {
+  if (tag) catName = Object.keys(agg).find(c => norm(c) === norm(catName)) || catName;
+  const scope = tag ? Object.values(agg) : (agg[catName] ? [agg[catName]] : []);
+  const same  = scope.flatMap(c => c.items).filter(l => norm(l.name) === norm(name));
+  const uk = unitKey(unit), base = UNIT_BASE[uk];
+
+  let line;
+  if (!qty) line = same.find(l => !l.qty) || (tag ? null : same[0]); // ajout sans quantité : jamais noyé dans une quantité
+  else line = same.find(l => l.qty && unitKey(l.unit) === uk)
+           || same.find(l => l.qty && base && UNIT_BASE[unitKey(l.unit)]?.[0] === base[0])
+           || same.find(l => !l.qty);
+
+  if (!line) {
+    if (!agg[catName]) agg[catName] = { icon, items: [] };
+    line = { name, unit, qty: 0, optional, tags: [] };
+    agg[catName].items.push(line);
+  }
+  if (qty) {
+    if (!line.qty) line.unit = unit;
+    else if (unitKey(line.unit) !== uk) { // ex. 300 g + 1 kg → tout en g
+      line.qty *= UNIT_BASE[unitKey(line.unit)][1];
+      line.unit = base[0];
+      qty *= base[1];
+    }
+    line.qty += qty;
+  }
+  if (!optional) line.optional = false;
+  if (tag && !line.tags.includes(tag)) line.tags.push(tag);
+}
+
+// Listes sauvegardées avant l'ajout des unités dans la clé : reprend stocks et cases cochées
+function migrateListKeys() {
+  for (const cat of Object.values(shoppingList)) for (const item of Object.values(cat.items || {})) {
+    if (item.key) continue;
+    const old = norm(item.name);
+    item.key = itemKey(item.name, item.unit);
+    if (item.key === old) continue;
+    if (old in stockData) stockData[item.key] = stockData[old];
+    if (checkedItems.has(old)) checkedItems.add(item.key);
+  }
 }
 
 /* ══════════════════════════════════════
@@ -739,26 +1001,35 @@ function generateShoppingList() {
     }
   }
 
-  if (!pairs.length) { showStatus('error','❌ Aucune recette sélectionnée dans le menu.'); return; }
+  const added = activeExtras();
+  if (!pairs.length && !added.length) { showStatus('error','❌ Aucune recette ni article à acheter dans le menu.'); return; }
 
   // Aggregate ingredients
-  const agg = {}; // { catName: { icon, items: { normKey: {name,unit,qty,note,optional} } } }
+  const agg = {}; // { catName: { icon, items: { key: {key,name,unit,qty,optional,tags} } } }
   for (const { recipe, persons } of pairs) {
     const base = recipe.basePortions || recipe.baseportions || 4;
     const scale = base > 0 ? persons / base : 1;
-    const ingrs = recipe.ingredients || [];
-    for (const cat of ingrs) {
-      const catName = cat.category || cat.cat || 'Autres';
-      if (!agg[catName]) agg[catName] = { icon: cat.icon || '🥣', items: {} };
-      const items = Array.isArray(cat.items) ? cat.items : [];
-      for (const item of items) {
-        const key = norm(item.name);
-        if (!agg[catName].items[key]) {
-          agg[catName].items[key] = { name:item.name, unit:item.unit||'', qty:0, optional:item.optional||false };
-        }
-        agg[catName].items[key].qty += (item.qty||0) * scale;
+    for (const cat of (recipe.ingredients || [])) {
+      for (const item of (Array.isArray(cat.items) ? cat.items : [])) {
+        aggAdd(agg, cat.category || cat.cat || 'Autres', cat.icon || '🥣', {
+          name: item.name, unit: item.unit || '', qty: (Number(item.qty) || 0) * scale, optional: item.optional || false,
+        });
       }
     }
+  }
+  // Ajouts : ceux avec quantité d'abord ; kg et L passent en g et ml comme dans les recettes
+  for (const x of [...added.filter(x => x.qty), ...added.filter(x => !x.qty)]) {
+    const u = unitKey(x.unit), big = u === 'kg' || u === 'l';
+    aggAdd(agg, x.category || DIVERS, EXTRA_CATS[x.category] || '🥣', {
+      name: x.name, unit: big && x.qty ? UNIT_BASE[u][0] : (x.unit || ''), qty: big ? x.qty * 1000 : x.qty,
+      optional: false, tag: extraWhen(x) || 'ajouté',
+    });
+  }
+  for (const cat of Object.values(agg)) {
+    cat.items = Object.fromEntries(cat.items.map(l => {
+      l.key = itemKey(l.name, l.unit) + (l.tags.length && !l.qty ? '|ajout' : '');
+      return [l.key, l];
+    }));
   }
 
   shoppingList = agg;
@@ -770,8 +1041,8 @@ function norm(s) { return (s||'').toLowerCase().normalize('NFD').replace(/[\u030
 
 function fmtQty(q, unit) {
   if (!q) return unit||'—';
-  if (q>=1000&&unit==='g') return fmtN(q/1000)+' kg';
-  if (q>=1000&&unit==='ml') return fmtN(q/1000)+' L';
+  if (q>=1000&&unit==='g') return +(q/1000).toFixed(2)+' kg';
+  if (q>=1000&&unit==='ml') return +(q/1000).toFixed(2)+' L';
   return fmtN(q)+(unit?' '+unit:'');
 }
 function fmtN(n) {
@@ -794,7 +1065,7 @@ function renderShoppingList(agg, mealCount) {
     html += `<div class="cat-block">
       <div class="cat-title">
         <span class="cat-icon">${catData.icon}</span>
-        <span class="cat-name">${catName}</span>
+        <span class="cat-name">${esc(catName)}</span>
         <span class="cat-count">${items.length} article${items.length>1?'s':''}</span>
       </div>
       <table class="ingr-table">
@@ -807,18 +1078,18 @@ function renderShoppingList(agg, mealCount) {
         </tr></thead>
         <tbody>`;
     for (const item of items) {
-      const key = norm(item.name);
+      const key = item.key, k = esc(key);
       const stock = stockData[key] || 0;
       const needed = item.qty || 0;
       const toBuy = Math.max(0, needed - stock);
-      html += `<tr class="ingr-row ${toBuy===0&&needed>0?'zero-needed':''}" id="row-${key}" data-key="${key}" data-needed="${needed}" data-unit="${item.unit||''}">
-        <td class="col-cb"><input type="checkbox" data-key="${key}" onchange="onRowCheck(this)"></td>
-        <td class="ingr-name-cell">${item.name}${item.optional?'<span class="ingr-opt-tag">(opt.)</span>':''}</td>
-        <td class="qty-badge needed" id="needed-${key}">${needed?fmtQty(needed,item.unit):'—'}</td>
+      html += `<tr class="ingr-row ${toBuy===0&&needed>0?'zero-needed':''}" id="row-${k}" data-key="${k}" data-needed="${needed}" data-unit="${esc(item.unit)}">
+        <td class="col-cb"><input type="checkbox" data-key="${k}" onchange="onRowCheck(this)"></td>
+        <td class="ingr-name-cell">${esc(item.name)}${item.optional?'<span class="ingr-opt-tag">(opt.)</span>':''}${(item.tags||[]).map(t=>`<span class="extra-tag">${esc(t)}</span>`).join('')}</td>
+        <td class="qty-badge needed" id="needed-${k}">${needed?esc(fmtQty(needed,item.unit)):'—'}</td>
         <td class="col-stock"><input class="stock-input" type="number" min="0" step="any"
-          data-key="${key}" value="${stock||''}" placeholder="0${item.unit?' '+item.unit:''}"
+          data-key="${k}" value="${stock||''}" placeholder="0${item.unit?' '+esc(item.unit):''}"
           oninput="onStockInput(this)"></td>
-        <td class="qty-badge tobuy ${toBuy===0?'zero':''}" id="tobuy-${key}">${needed?fmtQty(toBuy,item.unit):'—'}</td>
+        <td class="qty-badge tobuy ${toBuy===0?'zero':''}" id="tobuy-${k}">${needed?esc(fmtQty(toBuy,item.unit)):'—'}</td>
       </tr>`;
     }
     html += `</tbody></table></div>`;
@@ -864,9 +1135,10 @@ function exportShoppingList() {
     const catData = shoppingList[catName];
     txt += `── ${catName.toUpperCase()} ──\n`;
     for (const item of Object.values(catData.items).sort((a,b)=>a.name.localeCompare(b.name,'fr'))) {
-      const stock = stockData[norm(item.name)]||0;
+      const stock = stockData[item.key]||0;
       const toBuy = Math.max(0,(item.qty||0)-stock);
       txt += `  ☐  ${item.name}`;
+      if (item.tags?.length) txt += ` (${item.tags.join(', ')})`;
       if (item.qty) txt += ` — Besoin: ${fmtQty(item.qty,item.unit)}`;
       if (stock)    txt += ` · Stock: ${fmtQty(stock,item.unit)}`;
       txt += ` · À acheter: ${fmtQty(toBuy,item.unit)}\n`;
@@ -922,6 +1194,7 @@ async function loadShoppingList() {
 
     if (!shoppingList) { showStatus('error','❌ Liste sauvegardée vide.'); return; }
 
+    migrateListKeys();
     renderShoppingList(shoppingList, '—');
 
     // Restore stock values and checked state after DOM is built
